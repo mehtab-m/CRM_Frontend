@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { DataProvider } from './context/DataContext';
+import { loginApi, registerApi, setToken, clearToken } from './lib/api';
 
 import { LandingPage } from './pages/landing/LandingPage';
 import { Login } from './pages/auth/Login';
@@ -34,31 +35,53 @@ export default function App() {
   const [user, setUser] = useState<any>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
-  const handleLogin = (email: string, password: string) => {
-    // In production, this would call your backend API
-    console.log('Login:', email, password);
-
-    // Check if super admin (temporary check for UI testing)
-    const isSuperAdmin = email === 'superadmin@example.com';
-
-    setUser({
-      email,
-      name: isSuperAdmin ? 'Super Admin' : 'Demo User',
-      role: isSuperAdmin ? 'superadmin' : 'admin'
-    });
-    setView('dashboard');
-    setCurrentPath(isSuperAdmin ? '/superadmin/dashboard' : '/admin/dashboard');
+  const handleLogin = async (email: string, password: string) => {
+    try {
+      const result = await loginApi(email, password);
+      setToken(result.token);
+      setUser({
+        email: result.user.email,
+        name: result.user.fullName,
+        role: result.user.role,
+      });
+      setView('dashboard');
+      setCurrentPath(result.user.role === 'superadmin' ? '/superadmin/dashboard' : '/admin/dashboard');
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Login failed');
+    }
   };
 
-  const handleSignup = (data: any) => {
-    // In production, this would call your backend API
-    console.log('Signup:', data);
-    setUser({ email: data.email, name: data.fullName, business: data.businessName });
-    setView('dashboard');
-    setCurrentPath('/admin/dashboard');
+  const handleSignup = async (data: {
+    fullName: string;
+    email: string;
+    password: string;
+    businessName: string;
+    phone?: string;
+  }) => {
+    try {
+      const result = await registerApi({
+        fullName: data.fullName,
+        email: data.email,
+        password: data.password,
+        businessName: data.businessName,
+        phone: data.phone,
+      });
+      setToken(result.token);
+      setUser({
+        email: result.user.email,
+        name: result.user.fullName,
+        role: result.user.role,
+        business: result.user.businessName,
+      });
+      setView('dashboard');
+      setCurrentPath('/admin/dashboard');
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Signup failed');
+    }
   };
 
   const handleLogout = () => {
+    clearToken();
     setUser(null);
     setView('landing');
   };
@@ -160,8 +183,10 @@ export default function App() {
     }
   };
 
+  const isChatsPage = currentPath === '/admin/chats';
+
   return (
-    <DataProvider>
+    <DataProvider isAuthenticated={!!user}>
       <div className="flex h-screen bg-background overflow-hidden">
         <Sidebar
           userType={userType}
@@ -170,14 +195,20 @@ export default function App() {
           isMobileOpen={isMobileSidebarOpen}
           onMobileClose={() => setIsMobileSidebarOpen(false)}
         />
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div className="flex-1 flex flex-col overflow-hidden min-h-0">
           <Header
             title={getPageTitle()}
             userType={userType}
             onLogout={handleLogout}
             onMobileMenuToggle={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
           />
-          <main className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6">
+          <main
+            className={`flex-1 min-h-0 p-3 sm:p-4 lg:p-6 ${
+              isChatsPage
+                ? 'overflow-hidden flex flex-col'
+                : 'overflow-y-auto'
+            }`}
+          >
             {renderPage()}
           </main>
         </div>

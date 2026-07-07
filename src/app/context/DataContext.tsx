@@ -1,4 +1,12 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import {
+  createProductApi,
+  deleteProductApi,
+  fetchProductsApi,
+  formatProductPrice,
+  updateProductApi,
+  type ProductDto,
+} from '../lib/api';
 
 interface Order {
   id: string;
@@ -13,10 +21,11 @@ interface Order {
   city: string;
 }
 
-interface Product {
-  id: number;
+export interface Product {
+  id: string;
   name: string;
   price: string;
+  priceValue: number;
   stock: number;
   category: string;
   status: 'active' | 'out_of_stock';
@@ -50,28 +59,42 @@ interface Chat {
 }
 
 interface DataContextType {
-  // Orders
   orders: Order[];
   addOrder: (order: Omit<Order, 'id'>) => void;
   updateOrderStatus: (id: string, status: Order['status']) => void;
 
-  // Products
   products: Product[];
-  addProduct: (product: Omit<Product, 'id'>) => void;
-  updateProduct: (id: number, updates: Partial<Product>) => void;
-  deleteProduct: (id: number) => void;
+  productsLoading: boolean;
+  productsError: string | null;
+  refreshProducts: () => Promise<void>;
+  addProduct: (product: Omit<Product, 'id' | 'price' | 'priceValue' | 'status'> & { priceValue: number; status?: Product['status'] }) => Promise<void>;
+  updateProduct: (id: string, updates: Partial<Omit<Product, 'id' | 'price' | 'priceValue'>> & { priceValue?: number }) => Promise<void>;
+  deleteProduct: (id: string) => Promise<void>;
 
-  // Customers
   customers: Customer[];
   addCustomer: (customer: Omit<Customer, 'id'>) => void;
   updateCustomer: (id: number, updates: Partial<Customer>) => void;
 
-  // Chats
   chats: Chat[];
   updateChatStatus: (id: number, status: Chat['status']) => void;
 }
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
+
+function toProduct(dto: ProductDto): Product {
+  return {
+    id: dto.id,
+    name: dto.name,
+    price: formatProductPrice(dto.price),
+    priceValue: dto.price,
+    stock: dto.stock,
+    category: dto.category,
+    status: dto.status,
+    description: dto.description,
+    image: dto.image,
+    variants: dto.variants,
+  };
+}
 
 const initialOrders: Order[] = [
   {
@@ -136,81 +159,6 @@ const initialOrders: Order[] = [
   },
 ];
 
-const initialProducts: Product[] = [
-  {
-    id: 1,
-    name: 'iPhone 15 Pro',
-    price: 'PKR 129,999',
-    stock: 15,
-    category: 'Electronics',
-    status: 'active',
-    image: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=400&h=400&fit=crop',
-    description: 'Latest iPhone with A17 Pro chip and titanium design',
-    variants: {
-      colors: ['Black', 'White', 'Blue', 'Natural Titanium'],
-      storage: ['128GB', '256GB', '512GB', '1TB']
-    }
-  },
-  {
-    id: 2,
-    name: 'Samsung TV 55"',
-    price: 'PKR 45,000',
-    stock: 8,
-    category: 'Electronics',
-    status: 'active',
-    image: 'https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?w=400&h=400&fit=crop',
-    description: '4K UHD Smart TV with HDR support'
-  },
-  {
-    id: 3,
-    name: 'MacBook Pro M3',
-    price: 'PKR 189,000',
-    stock: 5,
-    category: 'Computers',
-    status: 'active',
-    image: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=400&h=400&fit=crop',
-    description: 'Powerful laptop with M3 chip for professionals',
-    variants: {
-      colors: ['Space Gray', 'Silver'],
-      storage: ['256GB', '512GB', '1TB']
-    }
-  },
-  {
-    id: 4,
-    name: 'AirPods Pro',
-    price: 'PKR 24,900',
-    stock: 25,
-    category: 'Accessories',
-    status: 'active',
-    image: 'https://images.unsplash.com/photo-1606841837239-c5a1a4a07af7?w=400&h=400&fit=crop',
-    description: 'Premium wireless earbuds with noise cancellation'
-  },
-  {
-    id: 5,
-    name: 'iPad Air',
-    price: 'PKR 59,900',
-    stock: 12,
-    category: 'Tablets',
-    status: 'active',
-    image: 'https://images.unsplash.com/photo-1585790050230-5dd28404f8f4?w=400&h=400&fit=crop',
-    description: 'Lightweight tablet perfect for work and play',
-    variants: {
-      colors: ['Space Gray', 'Starlight', 'Pink', 'Purple', 'Blue'],
-      storage: ['64GB', '256GB']
-    }
-  },
-  {
-    id: 6,
-    name: 'Sony Headphones',
-    price: 'PKR 19,999',
-    stock: 0,
-    category: 'Accessories',
-    status: 'out_of_stock',
-    image: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=400&h=400&fit=crop',
-    description: 'Premium over-ear headphones with superior sound quality'
-  },
-];
-
 const initialCustomers: Customer[] = [
   { id: 1, name: 'Rahul Kumar', phone: '+92 300 1234567', email: 'rahul@example.com', city: 'Karachi', orders: 12, totalSpent: 'PKR 245,000', tag: 'VIP' },
   { id: 2, name: 'Priya Sharma', phone: '+92 301 2345678', email: 'priya@example.com', city: 'Lahore', orders: 8, totalSpent: 'PKR 120,000', tag: 'Regular' },
@@ -227,11 +175,42 @@ const initialChats: Chat[] = [
   { id: 5, name: 'Vikram Singh', lastMessage: 'What are the prices?', time: '3h ago', unread: 0, status: 'pending' },
 ];
 
-export function DataProvider({ children }: { children: ReactNode }) {
+export function DataProvider({
+  children,
+  isAuthenticated,
+}: {
+  children: ReactNode;
+  isAuthenticated: boolean;
+}) {
   const [orders, setOrders] = useState<Order[]>(initialOrders);
-  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productsError, setProductsError] = useState<string | null>(null);
   const [customers, setCustomers] = useState<Customer[]>(initialCustomers);
   const [chats, setChats] = useState<Chat[]>(initialChats);
+
+  const refreshProducts = useCallback(async () => {
+    if (!isAuthenticated) {
+      setProducts([]);
+      return;
+    }
+
+    setProductsLoading(true);
+    setProductsError(null);
+    try {
+      const data = await fetchProductsApi();
+      setProducts(data.map(toProduct));
+    } catch (error) {
+      setProductsError(error instanceof Error ? error.message : 'Failed to load products');
+      setProducts([]);
+    } finally {
+      setProductsLoading(false);
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    void refreshProducts();
+  }, [refreshProducts]);
 
   const addOrder = (order: Omit<Order, 'id'>) => {
     const newId = `#${1000 + orders.length + 1}`;
@@ -244,19 +223,45 @@ export function DataProvider({ children }: { children: ReactNode }) {
     ));
   };
 
-  const addProduct = (product: Omit<Product, 'id'>) => {
-    const newId = Math.max(...products.map(p => p.id)) + 1;
-    setProducts([...products, { ...product, id: newId }]);
+  const addProduct = async (
+    product: Omit<Product, 'id' | 'price' | 'priceValue' | 'status'> & {
+      priceValue: number;
+      status?: Product['status'];
+    },
+  ) => {
+    const created = await createProductApi({
+      name: product.name,
+      category: product.category,
+      description: product.description,
+      image: product.image,
+      price: product.priceValue,
+      stock: product.stock,
+      status: product.status,
+      variants: product.variants,
+    });
+    setProducts((prev) => [...prev, toProduct(created)]);
   };
 
-  const updateProduct = (id: number, updates: Partial<Product>) => {
-    setProducts(products.map(product =>
-      product.id === id ? { ...product, ...updates } : product
-    ));
+  const updateProduct = async (
+    id: string,
+    updates: Partial<Omit<Product, 'id' | 'price' | 'priceValue'>> & { priceValue?: number },
+  ) => {
+    const updated = await updateProductApi(id, {
+      name: updates.name,
+      category: updates.category,
+      description: updates.description,
+      image: updates.image,
+      price: updates.priceValue,
+      stock: updates.stock,
+      status: updates.status,
+      variants: updates.variants,
+    });
+    setProducts((prev) => prev.map((product) => (product.id === id ? toProduct(updated) : product)));
   };
 
-  const deleteProduct = (id: number) => {
-    setProducts(products.filter(product => product.id !== id));
+  const deleteProduct = async (id: string) => {
+    await deleteProductApi(id);
+    setProducts((prev) => prev.filter((product) => product.id !== id));
   };
 
   const addCustomer = (customer: Omit<Customer, 'id'>) => {
@@ -282,6 +287,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       addOrder,
       updateOrderStatus,
       products,
+      productsLoading,
+      productsError,
+      refreshProducts,
       addProduct,
       updateProduct,
       deleteProduct,
