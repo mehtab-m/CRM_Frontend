@@ -31,8 +31,8 @@ export function AdminChats() {
   };
 
   return (
-    <div className="grid grid-cols-12 gap-4 md:gap-6 h-full min-h-0 flex-1">
-      <Card className={`col-span-12 lg:col-span-4 p-0 gap-0 flex flex-col h-full min-h-0 overflow-hidden ${selectedChat ? 'hidden lg:flex' : 'flex'}`}>
+    <div className="grid grid-cols-12 gap-4 lg:gap-0 h-full min-h-0 flex-1">
+      <Card className={`col-span-12 lg:col-span-4 p-0 gap-0 flex flex-col h-full min-h-0 overflow-hidden lg:rounded-r-none ${selectedChat ? 'hidden lg:flex' : 'flex'}`}>
         <div className="p-3 md:p-4 border-b flex-shrink-0">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3 h-3 md:w-4 md:h-4 text-muted-foreground" />
@@ -90,7 +90,7 @@ export function AdminChats() {
         </div>
       </Card>
 
-      <Card className={`col-span-12 lg:col-span-8 p-0 gap-0 flex flex-col h-full min-h-0 overflow-hidden ${selectedChat ? 'flex' : 'hidden lg:flex'}`}>
+      <Card className={`col-span-12 lg:col-span-8 p-0 gap-0 flex flex-col h-full min-h-0 overflow-hidden lg:rounded-l-none lg:border-l-0 ${selectedChat ? 'flex' : 'hidden lg:flex'}`}>
         {selectedChat ? (
           <>
             <div className="p-3 md:p-4 border-b flex-shrink-0">
