@@ -1,11 +1,17 @@
 import { useState } from 'react';
-import { MessageSquare, Mail, Lock, User, Building2, Phone, Eye, EyeOff } from 'lucide-react';
+import { MessageSquare, Mail, Lock, User, Building2, Phone, Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 
 interface SignupProps {
-  onSignup: (data: any) => void;
+  onSignup: (data: {
+    fullName: string;
+    email: string;
+    password: string;
+    businessName: string;
+    phone?: string;
+  }) => Promise<void>;
   onLogin: () => void;
   onBack: () => void;
 }
@@ -23,17 +29,45 @@ export function Signup({ onSignup, onLogin, onBack }: SignupProps) {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const updateFormData = (field: string, value: any) => {
-    setFormData({ ...formData, [field]: value });
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    setError(null);
   };
 
-  const handleNext = (e: React.FormEvent) => {
+  const handleNext = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
+
     if (step === 1) {
+      if (formData.password.length < 8) {
+        setError('Password must be at least 8 characters.');
+        return;
+      }
+      if (formData.password !== formData.confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
       setStep(2);
-    } else {
-      onSignup(formData);
+      return;
+    }
+
+    // Step 2 — submit
+    setIsLoading(true);
+    try {
+      await onSignup({
+        fullName: formData.fullName,
+        email: formData.email,
+        password: formData.password,
+        businessName: formData.businessName,
+        phone: formData.phone || undefined,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -57,18 +91,26 @@ export function Signup({ onSignup, onLogin, onBack }: SignupProps) {
         <Card className="p-8">
           {/* Progress Indicator */}
           <div className="flex items-center justify-center gap-2 mb-8">
-            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm ${
-              step === 1 ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground'
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${
+              step >= 1 ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground'
             }`}>
               1
             </div>
-            <div className="w-12 h-0.5 bg-border"></div>
-            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm ${
+            <div className={`w-12 h-0.5 ${step === 2 ? 'bg-primary' : 'bg-border'}`} />
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${
               step === 2 ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground'
             }`}>
               2
             </div>
           </div>
+
+          {/* Error Banner */}
+          {error && (
+            <div className="flex items-start gap-2 mb-6 p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-sm text-destructive">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
 
           <form onSubmit={handleNext} className="space-y-6">
             {step === 1 ? (
@@ -123,16 +165,10 @@ export function Signup({ onSignup, onLogin, onBack }: SignupProps) {
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                     >
-                      {showPassword ? (
-                        <EyeOff className="w-5 h-5" />
-                      ) : (
-                        <Eye className="w-5 h-5" />
-                      )}
+                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                     </button>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Must be at least 8 characters
-                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">Must be at least 8 characters</p>
                 </div>
 
                 <div>
@@ -153,11 +189,7 @@ export function Signup({ onSignup, onLogin, onBack }: SignupProps) {
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                     >
-                      {showConfirmPassword ? (
-                        <EyeOff className="w-5 h-5" />
-                      ) : (
-                        <Eye className="w-5 h-5" />
-                      )}
+                      {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                     </button>
                   </div>
                 </div>
@@ -181,7 +213,7 @@ export function Signup({ onSignup, onLogin, onBack }: SignupProps) {
                 </div>
 
                 <div>
-                  <Label htmlFor="phone">WhatsApp Phone Number</Label>
+                  <Label htmlFor="phone">WhatsApp Phone Number <span className="text-muted-foreground">(optional)</span></Label>
                   <div className="relative mt-1">
                     <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                     <Input
@@ -191,11 +223,10 @@ export function Signup({ onSignup, onLogin, onBack }: SignupProps) {
                       value={formData.phone}
                       onChange={(e) => updateFormData('phone', e.target.value)}
                       className="pl-10"
-                      required
                     />
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    This will be used for WhatsApp Business integration
+                    You can add this later in settings
                   </p>
                 </div>
 
@@ -222,17 +253,28 @@ export function Signup({ onSignup, onLogin, onBack }: SignupProps) {
               {step === 2 && (
                 <button
                   type="button"
-                  onClick={() => setStep(1)}
-                  className="flex-1 px-6 py-3 border border-border rounded-lg hover:bg-accent transition-colors"
+                  onClick={() => { setStep(1); setError(null); }}
+                  disabled={isLoading}
+                  className="flex-1 px-6 py-3 border border-border rounded-lg hover:bg-accent transition-colors disabled:opacity-50"
                 >
                   Back
                 </button>
               )}
               <button
                 type="submit"
-                className="flex-1 px-6 py-3 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition-opacity"
+                disabled={isLoading}
+                className="flex-1 px-6 py-3 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition-opacity disabled:opacity-70 flex items-center justify-center gap-2"
               >
-                {step === 1 ? 'Continue' : 'Create Account'}
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Creating account…
+                  </>
+                ) : step === 1 ? (
+                  'Continue'
+                ) : (
+                  'Create Account'
+                )}
               </button>
             </div>
           </form>

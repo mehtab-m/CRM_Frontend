@@ -35,20 +35,16 @@ export default function App() {
   const [user, setUser] = useState<any>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
-  const handleLogin = async (email: string, password: string) => {
-    try {
-      const result = await loginApi(email, password);
-      setToken(result.token);
-      setUser({
-        email: result.user.email,
-        name: result.user.fullName,
-        role: result.user.role,
-      });
-      setView('dashboard');
-      setCurrentPath(result.user.role === 'superadmin' ? '/superadmin/dashboard' : '/admin/dashboard');
-    } catch (error) {
-      alert(error instanceof Error ? error.message : 'Login failed');
-    }
+  const handleLogin = async (email: string, password: string): Promise<void> => {
+    const result = await loginApi(email, password);
+    setToken(result.token);
+    setUser({
+      email: result.user.email,
+      name: result.user.fullName,
+      role: result.user.role,
+    });
+    setView('dashboard');
+    setCurrentPath(result.user.role === 'crm_owner' ? '/superadmin/dashboard' : '/admin/dashboard');
   };
 
   const handleSignup = async (data: {
@@ -57,27 +53,23 @@ export default function App() {
     password: string;
     businessName: string;
     phone?: string;
-  }) => {
-    try {
-      const result = await registerApi({
-        fullName: data.fullName,
-        email: data.email,
-        password: data.password,
-        businessName: data.businessName,
-        phone: data.phone,
-      });
-      setToken(result.token);
-      setUser({
-        email: result.user.email,
-        name: result.user.fullName,
-        role: result.user.role,
-        business: result.user.businessName,
-      });
-      setView('dashboard');
-      setCurrentPath('/admin/dashboard');
-    } catch (error) {
-      alert(error instanceof Error ? error.message : 'Signup failed');
-    }
+  }): Promise<void> => {
+    const result = await registerApi({
+      fullName: data.fullName,
+      email: data.email,
+      password: data.password,
+      businessName: data.businessName,
+      phone: data.phone,
+    });
+    setToken(result.token);
+    setUser({
+      email: result.user.email,
+      name: result.user.fullName,
+      role: result.user.role,
+      business: result.user.businessName,
+    });
+    setView('dashboard');
+    setCurrentPath('/admin/dashboard');
   };
 
   const handleLogout = () => {

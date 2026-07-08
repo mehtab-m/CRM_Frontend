@@ -55,7 +55,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
 export interface AuthUser {
   email: string;
   fullName: string;
-  role: 'admin' | 'superadmin' | 'agent';
+  role: 'crm_owner' | 'business_owner' | 'business_employee';
   businessName?: string;
   phone?: string;
 }
